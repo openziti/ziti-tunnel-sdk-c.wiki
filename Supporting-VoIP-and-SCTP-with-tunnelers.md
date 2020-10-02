@@ -83,7 +83,7 @@ The Session Initiation Protocol is used for signaling between endpoints (_user a
      </p>
   </details>
 
-  Notice that the user agent does not specify its IP address in the register request, yet the SIP server includes "received=\<IP\>" in its responses. This is why tunnelers will need to spoof the src IP address when hosting a SIP service (unless there is some way for the client to explicitly specify its transport address - such as specifying "host:" in the SIP URI https://tools.ietf.org/html/rfc3261#section-19.1.1 ?).
+  Notice that the user agent does not specify its IP address in the register request, yet the SIP server includes "received=\<IP\>" in its responses. This is why tunnelers will need to spoof the src IP address when hosting a SIP service (unless there is some way for the client to explicitly specify its transport address - such as specifying ["host:" in the SIP URI](https://tools.ietf.org/html/rfc3261#section-19.1.1), or adding a [Route header](https://tools.ietf.org/html/rfc3261#section-20.34)  ?).
 
 2. `INVITE` - 
 
