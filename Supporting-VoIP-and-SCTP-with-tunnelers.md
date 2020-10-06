@@ -4,9 +4,68 @@ This page summarizes the tunneler/tSDK/zSDK features that will be needed to supp
 
 VoIP protocols such as SIP, RTP, WebRTC... are transported over UDP, TCP, or TLS, so our current tunnelers can already intercept them. What we're missing is a manageable way to define VoIP services without requiring a media service (e.g. RTP) for each VoIP user that can be called. Addressable terminators and identity-based dial/bind will play a role here.
 
+## Example Deployment
+
+| Participant/Group     | Address/CIDR |
+|-----------------------|--------------|
+| SIP server 1          | 10.0.0.1     |
+| South America users   | 10.1.0.0/16  |
+| Europe users          | 10.2.0.0/16  |
+| APAC users            | 10.3.0.0/16  |
+| North America users   | 10.4.0.0/16  |
+
+
+### Service Definitions
+
+- SIP Server 1
+
+      addresses: 10.0.0.1
+      ports: 5060/udp
+
+  Server has bind permission. Users have dial permission.
+
+- SIP Users
+
+      addresses:
+        - 10.1.0.0/16
+        - 10.2.0.0/16
+        - 10.3.0.0/16
+        - 10.4.0.0/16
+      ports: 5060/udp
+
+  Server has dial permission, users have bind permission.
+
+- RTP
+
+      addresses:
+        - 10.1.0.0/16
+        - 10.2.0.0/16
+        - 10.3.0.0/16
+        - 10.4.0.0/16
+      ports (udp):
+        - 7222 - 7422
+        - 7622 - 7822
+        - 12002 - 12952
+
+  Clients have dial and bind permission.
+
 ## SIP - Session Initiation Protocol
 
-The Session Initiation Protocol is used for signaling between endpoints (_user agents_: e.g. phones, call servers, etc.) of a media communication session (e.g. voice call, video call, etc.). SIP is similar to HTTP in that it is a text based protocol with request/response messaging.
+The Session Initiation Protocol is used for signaling between endpoints (_user agents_: e.g. phones, call servers, etc.) of a media communication session (e.g. voice call, video call, etc.). SIP is similar to HTTP in that it is a text based protocol with request/response messaging. Every SIP user agent behaves as both a SIP client and a SIP server - this means that each phone in a Ziti-secured VoIP system will need to intercept _and_ host the SIP service.
+
+### Intercepting SIP
+
+Current Ziti tunnelers can intercept only a single address (IP:port) for a given service. This model requires a distinct service to be created for each user (phone) that participates in the VoIP network. This would be impractical for even modest numbers of user agents.
+
+A more convenient way to define Ziti services for SIP is to allow CIDR blocks (and/or multiple IPs) in the service "client" configuration. This allows a single service to provide access to every participating user agent in the network. When a connection for a service that specifies multiple IPs is intercepted, the intercepted address is used to select the targeted Ziti endpoint via Ziti dial options.
+
+Expected permissions for a SIP service:
+
+- Phones must have dial permission to any SIP servers (registrars) that are used for establishing calls.
+
+- SIP servers must have dial permission to every reachable phone.
+
+
 
 | Request method      | Description                                         |
 |---------------------|-----------------------------------------------------|
@@ -16,6 +75,7 @@ The Session Initiation Protocol is used for signaling between endpoints (_user a
 | OPTIONS             | query server for capabilities          |
 
 1. `REGISTER` - Each user agent in a VoIP network registers itself by issuing a `REGISTER` request to a SIP server (registrar) . The registered user agent is associated with one or more "contact addresses" which other user agents will specify when attempting to call the registered agent (via an `INVITE` request).
+
 
   <details><summary>Example REGISTER request</summary>
     <p>
@@ -85,7 +145,33 @@ The Session Initiation Protocol is used for signaling between endpoints (_user a
 
   Notice that the user agent does not specify its IP address in the register request, yet the SIP server includes "received=\<IP\>" in its responses. This is why tunnelers will need to spoof the src IP address when hosting a SIP service (unless there is some way for the client to explicitly specify its transport address - such as specifying ["host:" in the SIP URI](https://tools.ietf.org/html/rfc3261#section-19.1.1), or adding a [Route header](https://tools.ietf.org/html/rfc3261#section-20.34)  ?).
 
-2. `INVITE` - 
+  [RFC 3261, section 18.2.1](https://tools.ietf.org/html/rfc3261#section-18.2.1) says this:
+
+      When the server transport receives a request over any transport, it
+      MUST examine the value of the "sent-by" parameter in the top Via
+      header field value.  If the host portion of the "sent-by" parameter
+      contains a domain name, or if it contains an IP address that differs
+      from the packet source address, the server MUST add a "received"
+      parameter to that Via header field value.  This parameter MUST
+      contain the source address from which the packet was received.  This
+      is to assist the server transport layer in sending the response,
+      since it must be sent to the source IP address from which the request
+      came.
+
+      Consider a request received by the server transport which looks like,
+      in part:
+
+         INVITE sip:bob@Biloxi.com SIP/2.0
+         Via: SIP/2.0/UDP bobspc.biloxi.com:5060
+
+      The request is received with a source IP address of 192.0.2.4.
+      Before passing the request up, the transport adds a "received"
+      parameter, so that the request would look like, in part:
+
+         INVITE sip:bob@Biloxi.com SIP/2.0
+         Via: SIP/2.0/UDP bobspc.biloxi.com:5060;received=192.0.2.4
+
+2. `INVITE` - Invite another user agent to a call
 
   <details><summary>Example INVITE request</summary>
     <p>
