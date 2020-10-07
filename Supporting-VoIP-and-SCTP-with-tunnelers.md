@@ -2,56 +2,15 @@ This page summarizes the tunneler/tSDK/zSDK features that will be needed to supp
 
 # VoIP
 
-VoIP protocols such as SIP, RTP, WebRTC... are transported over UDP, TCP, or TLS, so our current tunnelers can already intercept them. What we're missing is a manageable way to define VoIP services without requiring a media service (e.g. RTP) for each VoIP user that can be called. Addressable terminators and identity-based dial/bind will play a role here.
-
-## Example Deployment
-
-| Participant/Group     | Address/CIDR |
-|-----------------------|--------------|
-| SIP server 1          | 10.0.0.1     |
-| South America users   | 10.1.0.0/16  |
-| Europe users          | 10.2.0.0/16  |
-| APAC users            | 10.3.0.0/16  |
-| North America users   | 10.4.0.0/16  |
-
-
-### Service Definitions
-
-- SIP Server 1
-
-      addresses: 10.0.0.1
-      ports: 5060/udp
-
-  Server has bind permission. Users have dial permission.
-
-- SIP Users
-
-      addresses:
-        - 10.1.0.0/16
-        - 10.2.0.0/16
-        - 10.3.0.0/16
-        - 10.4.0.0/16
-      ports: 5060/udp
-
-  Server has dial permission, users have bind permission.
-
-- RTP
-
-      addresses:
-        - 10.1.0.0/16
-        - 10.2.0.0/16
-        - 10.3.0.0/16
-        - 10.4.0.0/16
-      ports (udp):
-        - 7222 - 7422
-        - 7622 - 7822
-        - 12002 - 12952
-
-  Clients have dial and bind permission.
+VoIP protocols such as SIP, RTP, etc. are transported over UDP, TCP, or TLS, so our current tunnelers can already intercept them. What we're missing is a manageable way to define VoIP services without requiring a media service (e.g. RTP) for each VoIP user that can be called. Addressable terminators and identity-based dial/bind will play a role here.
 
 ## SIP - Session Initiation Protocol
 
-The Session Initiation Protocol is used for signaling between endpoints (_user agents_: e.g. phones, call servers, etc.) of a media communication session (e.g. voice call, video call, etc.). SIP is similar to HTTP in that it is a text based protocol with request/response messaging. Every SIP user agent behaves as both a SIP client and a SIP server - this means that each phone in a Ziti-secured VoIP system will need to intercept _and_ host the SIP service.
+The Session Initiation Protocol is used for signaling between endpoints (_user agents_: e.g. phones, call servers, etc.) of a media communication session (e.g. voice call, video call, etc.).
+
+Each phone in a VoIP deployment registers itself with a SIP server. The registration associates the phone's "contact address" (IP address) with the owning user's SIP identity (URI)
+
+SIP is similar to HTTP in that it is a text based protocol with request/response messaging. Every SIP user agent behaves as both a SIP client and a SIP server - this means that each phone in a Ziti-secured VoIP system will need to intercept _and_ host the SIP service.
 
 ### Intercepting SIP
 
@@ -62,20 +21,22 @@ A more convenient way to define Ziti services for SIP is to allow CIDR blocks (a
 Expected permissions for a SIP service:
 
 - Phones must have dial permission to any SIP servers (registrars) that are used for establishing calls.
-
 - SIP servers must have dial permission to every reachable phone.
 
+These permissions allow phones to send SIP messages directly to each other. If this is not desired 
 
-
-| Request method      | Description                                         |
-|---------------------|-----------------------------------------------------|
-| REGISTER            | associate/disassociate user agent with contact list |
-| INVITE, ACK, CANCEL | session setup                          |
-| BYE                 | session termination                    |
-| OPTIONS             | query server for capabilities          |
+   Request method    |                   Description
+---------------------|-----------------------------------------------------
+ REGISTER            | associate/disassociate user agent with contact list
+ INVITE, ACK, CANCEL | session setup
+ BYE                 | session termination
+ OPTIONS             | query server for capabilities
 
 1. `REGISTER` - Each user agent in a VoIP network registers itself by issuing a `REGISTER` request to a SIP server (registrar) . The registered user agent is associated with one or more "contact addresses" which other user agents will specify when attempting to call the registered agent (via an `INVITE` request).
 
+  ```sequence
+  me->you: say hello
+  ```
 
   <details><summary>Example REGISTER request</summary>
     <p>
@@ -213,6 +174,7 @@ Expected permissions for a SIP service:
          o=alice 2890844526 2890844526 IN IP4 client.atlanta.example.com
          s=-
          c=IN IP4 192.0.2.101
+         /* Client for Alice includes contact address */
          t=0 0
          m=audio 49172 RTP/AVP 0
          /* Client for Alice prepares to receive data on port 49172 from the network. */
@@ -297,13 +259,52 @@ Expected permissions for a SIP service:
 References:
 - https://tools.ietf.org/html/rfc3261
 - https://tools.ietf.org/html/rfc3665
-
-Ports: 5060 (tcp/udp), 5061 (tls)
+- https://tools.ietf.org/html/rfc4566
 
 
 ## SRTP/RTP - (Secure) Real-time Transport Protocol
 
  ports: varies - 6970-6999 is recommended in rfc 3550, but any range can be configured at the call server.
+
+## Example Deployment
+
+| Participant/Group     | Address/CIDR |
+|-----------------------|--------------|
+| SIP server 1          | 10.0.0.1     |
+| South America users   | 10.1.0.0/16  |
+| Europe users          | 10.2.0.0/16  |
+| APAC users            | 10.3.0.0/16  |
+| North America users   | 10.4.0.0/16  |
+
+
+### Service Definitions
+
+- SIP
+
+      intercept addresses:
+        - 10.0.0.1
+        - 10.1.0.0/16
+        - 10.2.0.0/16
+        - 10.3.0.0/16
+        - 10.4.0.0/16
+      ports: 5060/udp
+
+  All endpoints have dial and bind permission.
+
+- RTP
+
+      addresses:
+        - 10.1.0.0/16
+        - 10.2.0.0/16
+        - 10.3.0.0/16
+        - 10.4.0.0/16
+      ports (udp):
+        - 7222 - 7422
+        - 7622 - 7822
+        - 12002 - 12952
+
+  Clients have dial and bind permission.
+
 
 - SCTP
 
