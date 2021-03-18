@@ -2,19 +2,26 @@ This page summarizes the tunneler/tSDK/zSDK features that will be needed to supp
 
 VoIP uses SIP to set up calls between endpoints (e.g. phones). Calls (audio, video, etc) are carried over a different protocol (typically RTP). This page focuses on the details of SIP that are directly relevant for tunneling SIP and related "media" protocols such as RTP.
 
+[Sample sequence diagram](https://www.websequencediagrams.com/?lz=dGl0bGUgVm9JUCBvdmVyIFppdGkKcGFydGljaXBhbnQgIkhhbnNlbCdzXG5JUCBQaG9uZVxuKDE5Mi4xNjguMS4xKSIgYXMgcDEAKA5TSVAgc2VydmVyABoFcwBGDkdyZXQAORsyAE0HMgpub3RlAIETBnAxOgB4BiBvYnRhaW5zIElQIGZyb20gY29uZmlndXJhdGlvbjtcbnBvc3NpYmx5IHRoZSBJUCBvbiBhIGxvY2FsIG5ldHdvcmsgaW50ZXJmYWNlLgBWDDIADFZwMS0-czogUkVHSVNURVIoaACCTAUsAII3DApwMgAWDmcAghwFABsJMi4yKQoAgX4PAIMSBiBjYWxscyAAgksGLlxuAIIdBnByZXBhcmVzIHRvIHJlY2VpdmVcbmF1ZGlvIG9uIHBvcnQgNDkxMjcAgRQISU5WSVRFKACDEQYscnRwOgCDVgs6ACYFKQpzLT5wMgAFJwCBSAhJTkdJTkcANgUxAAUKAIJmDgCEBwYgYW5zd2VycwCDMQVjYWwAgSAtMzAyODkAgj0IT0soAIE0DjI6ABsFAIE8BjEABRwAgyQHQUNLAIFmCEFDSwCEeA0scDI6IFJUUCBzdHJlYW1zIGFyZSBlc3RhYmxpc2hlZFxuAIYQCwCCXwsgLS0-IACFVwsAgS0LACcMAAwMACQPAEIMAIIsFmhhbmdzIHVwAIRGCEJZRQCCcghCWUUAhQAITwCBUwlPSw&s=default)
+
+
 # SIP - Session Initiation Protocol
 
 ## REGISTER
 
-Each phone in a VoIP system registers itself with a SIP server. The registration associates the phone's "contact address" (IP address) with the owning user's SIP identity (URI). The contact address defines where future requests (e.g. INVITE) for the phone will be delivered.
-
-[RFC 3665; section 2](https://tools.ietf.org/html/rfc3665#section-2) shows several REGISTER dialogs.
+Each phone in a VoIP system registers itself with a SIP server. The registration associates the phone's "contact address" (IP address) with the owning user's SIP identity (URI). The contact address defines where the SIP server will deliver future requests (e.g. INVITE) for the SIP identity.
 
 The phone may use one of the following methods to determine the address of the SIP server to register with:
 
 1. the address can be configured into the phone.
 2. using the host portion of the phone's address-of-record (SIP URI) (see [RFC 3263](https://tools.ietf.org/html/rfc3263))
 3. multicast to "sip.mcast.net" (224.0.1.75).
+
+The REGISTER message specifies the phone's contact address in a `Contact` header. The value of the contact header is populated by the phone. 
+
+[RFC 3665; section 2](https://tools.ietf.org/html/rfc3665#section-2) shows several REGISTER dialogs.
+
+
 
 ## INVITE
 
@@ -24,7 +31,7 @@ Typically the INVITE request is sent to a SIP server which forwards it to the ph
 
 The INVITE dialog only sets up a session for a call. The call itself is carried over a different protocol such as RTP. The details of the session are conveyed in the SIP INVITE dialog with [Session Description Protocol](https://tools.ietf.org/html/rfc4566).
 
-The important point to note here is that the sender of the INVITE (the caller) selects a listen port from a configured range and includes that port in the SDP content of the INVITE. The callee then dials the caller at that port. The hosting tunneler for the RTP service (on the caller) must dial the same port that the phone is listening on. So the intercepted port from the callee needs to be relayed to the hosting tunneler on the caller, which means we need a new server config type to support "transparent" ports.
+The important point to note here is that the sender of the INVITE (the caller) selects a listen port from a configured range and includes that port in the SDP content of the INVITE request. The callee then dials the caller at that port. The hosting tunneler for the RTP service (on the caller) must dial the same port that the phone is listening on. So the intercepted port from the callee needs to be relayed to the hosting tunneler on the caller, which means we need a new server config type to support "transparent" ports.
 
 The intercepting tunneler would need to know that it should send the intercepted address over to the hosting tunneler... or maybe the intercepted address could always be sent? Regardless, the hosting tunneler needs to know which address/port to dial... This feels very close to "network services", although how would net services work when we nat the dial address?
 
@@ -37,7 +44,7 @@ The intercepting tunneler would need to know that it should send the intercepted
   SIP Header Field                                             | Summary                                                                 | Relevance to Tunnelers
 ---------------------------------------------------------------|-------------------------------------------------------------------------|-------------
 [Via](https://tools.ietf.org/html/rfc3261#section-8.1.1.7)     | Address at which the sender expects to receive responses to this request. Note that server may add `received` parameter to the first `Via` if the address in the Via is a domain name or an IP address that differs from the source packet address. When using UDP for the transport, `Via` allows the SIP server to send the reply to the sender. `Via` is also relevant when the transport is TCP and the connection that carried the request is broken.| Ziti tunnelers located at all SIP endpoints (phones, servers) must intercept any address that appears in `Via` fields. Ziti SIP service configurations should specify `sourceIp`="$tunneler_id.tag[ipaddr]" to ensure that `received` parameters are correct.
-[Contact](https://tools.ietf.org/html/rfc3261#section-8.1.1.8) | Address at which the sender would like to receive subsequent requests (e.g. `INVITE`). The value that a phone populates `Contact` fields with is configurable, but the configuration is very phone-specific. For example, see the `public_address` setting at https://docs.genesys.com/Documentation/SP/Current/dep/Options.|Ziti tunnelers on SIP servers must intercept any address that appears in `Contact` fields. Some phones determine the host portion of their contact address by looking at a network interface on the host. Tunnelers could be modified to assign the IP address of their identity to the tun interface that they use for intercepting packets. In combination with the $interface_name configuration concept, this would provide a low-touch mechanism for VoIP deployments that are adopting ziti.
+[Contact](https://tools.ietf.org/html/rfc3261#section-8.1.1.8) | Address at which the sender would like to receive subsequent requests (e.g. `INVITE`). The value that a phone populates `Contact` fields with is configurable, but the configuration is phone-specific. For example, see the `public_address` setting at https://docs.genesys.com/Documentation/SP/Current/dep/Options.|Ziti tunnelers on SIP servers must intercept any address that appears in `Contact` fields. Some phones determine the host portion of their contact address by looking at a network interface on the host. Tunnelers could assign the source IP address they they send in dial requests to the tun interface that they use for intercepting packets. In combination with the $interface_name configuration concept, this would provide a low-touch mechanism for VoIP deployments that are adopting ziti.
 [Route](https://tools.ietf.org/html/rfc3261#section-20.34)| | 
 [Record-Route](https://tools.ietf.org/html/rfc3261#section-20.30)| inserted by proxies in a request to force future requests in the dialog to be routed through the proxy|
 
