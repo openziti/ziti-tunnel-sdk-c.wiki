@@ -4,6 +4,23 @@ VoIP uses SIP to set up calls between endpoints (e.g. phones). Calls (audio, vid
 
 [Sample sequence diagram](https://www.websequencediagrams.com/?lz=dGl0bGUgVm9JUCBvdmVyIFppdGkKcGFydGljaXBhbnQgIkhhbnNlbCdzXG5JUCBQaG9uZVxuKDE5Mi4xNjguMS4xKSIgYXMgcDEAKA5TSVAgc2VydmVyABoFcwBGDkdyZXQAORsyAE0HMgpub3RlAIETBnAxOgB4BiBvYnRhaW5zIElQIGZyb20gY29uZmlndXJhdGlvbjtcbnBvc3NpYmx5IHRoZSBJUCBvbiBhIGxvY2FsIG5ldHdvcmsgaW50ZXJmYWNlLgBWDDIADFZwMS0-czogUkVHSVNURVIoaACCTAUsAII3DApwMgAWDmcAghwFABsJMi4yKQoAgX4PAIMSBiBjYWxscyAAgksGLlxuAIIdBnByZXBhcmVzIHRvIHJlY2VpdmVcbmF1ZGlvIG9uIHBvcnQgNDkxMjcAgRQISU5WSVRFKACDEQYscnRwOgCDVgs6ACYFKQpzLT5wMgAFJwCBSAhJTkdJTkcANgUxAAUKAIJmDgCEBwYgYW5zd2VycwCDMQVjYWwAgSAtMzAyODkAgj0IT0soAIE0DjI6ABsFAIE8BjEABRwAgyQHQUNLAIFmCEFDSwCEeA0scDI6IFJUUCBzdHJlYW1zIGFyZSBlc3RhYmxpc2hlZFxuAIYQCwCCXwsgLS0-IACFVwsAgS0LACcMAAwMACQPAEIMAIIsFmhhbmdzIHVwAIRGCEJZRQCCcghCWUUAhQAITwCBUwlPSw&s=default)
 
+Initialization:
+1. tunnelers (phones and SIP server) get IPs from ip-pool service
+2. phones are configured with IP
+3. phones register with SIP server
+
+- Phones intercept and host RDP, SIP
+- SIP server intercepts and hosts SIP
+- SIP and RTP services are configured with:
+  - intercept.v1:
+    - `"dialOptions": { "identity": "$intercepted_ip" }`       <-- map intercepted IPs to terminators
+    - `"sourceIp": "$ip_pool[voip-ips]"`                       <-- map egress IPs to terminators
+  - host.v1:
+    - `"listenOptions": { "identity": "$ip_pool[voip-ips]" }`
+
+
+Calls:
+
 
 # SIP - Session Initiation Protocol
 
