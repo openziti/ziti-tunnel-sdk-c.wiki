@@ -14,12 +14,10 @@ Initialization:
 - SIP and RTP services are configured with:
   - intercept.v1:
     - `"dialOptions": { "identity": "$intercepted_ip" }`       <-- map intercepted IPs to terminators
-    - `"sourceIp": "$ip_pool[voip-ips]"`                       <-- map egress IPs to terminators
+    - `"sourceIp": "$ip_pool[voip-ips]"`                       <-- map egress IPs to intercepted IPs
   - host.v1:
-    - `"listenOptions": { "identity": "$ip_pool[voip-ips]" }`
+    - `"listenOptions": { "identity": "$ip_pool[voip-ips]" }`  <-- map terminators to intercepted IPs
 
-
-Calls:
 
 
 # SIP - Session Initiation Protocol
@@ -71,6 +69,7 @@ Current Ziti tunnelers can intercept only a single address (IP:port) for a given
 A more convenient way to define Ziti services for SIP is to allow CIDR blocks (and/or multiple IPs) in the service "client" configuration. This allows a single service to provide access to every participating user agent in the network. When a connection for a service that specifies multiple IPs is intercepted, the intercepted address is used to select the targeted Ziti endpoint via Ziti dial options.
 
 References:
+- https://www.informaticapressapochista.com/asterisk/from-sip-to-rtp-part-2/
 - https://tools.ietf.org/html/rfc3261
 - https://tools.ietf.org/html/rfc3263
 - https://tools.ietf.org/html/rfc3665
